@@ -1,0 +1,86 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: codevision-postgres
+    environment:
+      POSTGRES_USER: codevision
+      POSTGRES_PASSWORD: codevision_dev
+      POSTGRES_DB: codevision
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codevision -d codevision"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  mcp-server:
+    build:
+      context: ./mcp-server
+      dockerfile: Dockerfile
+    container_name: codevision-mcp-server
+    ports:
+      - "${MCP_SERVER_PORT:-8080}:${MCP_SERVER_PORT:-8080}"
+    environment:
+      MCP_SERVER_PORT: ${MCP_SERVER_PORT:-8080}
+      DATABASE_URL: postgresql://codevision:codevision_dev@postgres:5432/codevision
+      OPENAI_API_KEY: ${OPENAI_API_KEY}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o}
+      OPENAI_MAX_TOKENS: ${OPENAI_MAX_TOKENS:-4096}
+      OPENAI_TEMPERATURE: ${OPENAI_TEMPERATURE:-0.3}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bun -e 'fetch(\"http://localhost:${MCP_SERVER_PORT:-8080}/health\").then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))'"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # MCP-to-OpenAPI proxy — lets Open WebUI discover MCP tools as OpenAPI endpoints
+  mcpo:
+    image: ghcr.io/open-webui/mcpo:main
+    container_name: codevision-mcpo
+    command:
+      - "--port"
+      - "8000"
+      - "--server-type"
+      - "streamablehttp"
+      - "--"
+      - "http://mcp-server:${MCP_SERVER_PORT:-8080}/mcp"
+    depends_on:
+      mcp-server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/docs')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: codevision-open-webui
+    ports:
+      - "${WEBUI_PORT:-3000}:8080"
+    environment:
+      OPENAI_API_BASE_URLS: https://api.openai.com/v1
+      OPENAI_API_KEYS: ${OPENAI_API_KEY}
+      WEBUI_AUTH: "false"
+      TOOL_SERVER_CONNECTIONS: '[{"url":"http://mcpo:8000","path":"openapi.json","auth_type":"","key":"","config":{"enable":true},"info":{"name":"CodeVision MCP","description":"AI-powered code review and analysis tools"}}]'
+    volumes:
+      - open_webui_data:/app/backend/data
+    depends_on:
+      mcpo:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  open_webui_data:

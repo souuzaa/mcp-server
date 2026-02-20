@@ -1,0 +1,21 @@
+# Dependencies
+node_modules/
+bun.lock
+
+# Environment
+.env
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Plan file (internal)
+plan_file.md
