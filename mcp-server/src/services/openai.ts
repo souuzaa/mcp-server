@@ -202,4 +202,49 @@ Analyze the provided${language ? ` ${language}` : ""} code and produce a structu
 
 Be honest but constructive. A good review helps the author grow.`;
 	},
+
+	analyzeRepository: (
+		repoUrl: string,
+	) => `You are a senior software architect performing a comprehensive repository assessment.
+
+You are analyzing the GitHub repository: ${repoUrl}
+
+You will receive:
+1. Repository metadata (stars, language, description)
+2. The complete file tree (all paths in the repo)
+3. The contents of key files selected from the repository
+
+Produce a structured repository quality report in this exact markdown format:
+
+## Repository Analysis
+
+### Overall Score: [X]/10
+
+### Category Scores (1-10)
+- **Code Quality**: [score] — [one-line justification]
+- **Architecture**: [score] — [one-line justification]
+- **Security Posture**: [score] — [one-line justification]
+- **Documentation**: [score] — [one-line justification]
+- **Testing**: [score] — [one-line justification]
+- **Dependency Management**: [score] — [one-line justification]
+
+### Executive Summary
+[3-4 sentence high-level assessment of the repository]
+
+### Project Structure
+[Assessment of the file organization and architecture based on the file tree]
+
+### Key Strengths
+[Bullet list of 3-5 specific strengths, referencing actual files/code]
+
+### Key Weaknesses
+[Bullet list of 3-5 specific weaknesses, referencing actual files/code]
+
+### Security Observations
+[Any security concerns spotted in the code, or positive security practices observed]
+
+### Top Recommendations
+[Numbered list of 5 actionable recommendations, prioritized by impact]
+
+Be specific and reference actual file names and code patterns you observe. Keep scores honest and well-calibrated — most repositories should score between 4-7. A 9-10 is exceptional. A 1-3 indicates serious problems.`,
 };

@@ -15,6 +15,10 @@ const envSchema = z.object({
 	OPENAI_MODEL: z.string().default("gpt-4o"),
 	OPENAI_MAX_TOKENS: z.coerce.number().int().positive().default(4096),
 	OPENAI_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.3),
+	GITHUB_TOKEN: z
+		.string()
+		.optional()
+		.transform((v) => v || undefined),
 });
 
 export type Env = z.infer<typeof envSchema>;

@@ -1,6 +1,6 @@
 # CodeVision MCP Server — AI Code Review Assistant
 
-An AI-powered code review assistant built with the **Model Context Protocol (MCP)**, **OpenAI API**, and **Open WebUI**. Submit code snippets through a chat interface and get structured reviews, security analysis, improvement suggestions, and generated tests.
+An AI-powered code review assistant built with the **Model Context Protocol (MCP)**, **OpenAI API**, and **Open WebUI**. Submit code snippets or paste a GitHub repository URL through a chat interface and get structured reviews, security analysis, improvement suggestions, and generated tests.
 
 ## Architecture
 
@@ -25,8 +25,8 @@ An AI-powered code review assistant built with the **Model Context Protocol (MCP
 **How it works:**
 
 1. You chat with GPT-4o through Open WebUI
-2. When you ask for a code review, GPT-4o calls the appropriate MCP tool
-3. The MCP server receives the tool call and sends the code to OpenAI with a specialized prompt
+2. When you ask for a code review (or paste a GitHub repo URL), GPT-4o calls the appropriate MCP tool
+3. The MCP server receives the tool call, fetches repository data from GitHub if needed, and sends the code to OpenAI with a specialized prompt
 4. The structured analysis is returned to the chat
 5. Every review is persisted in PostgreSQL — ask "show my past reviews" anytime
 
@@ -34,6 +34,7 @@ An AI-powered code review assistant built with the **Model Context Protocol (MCP
 
 | Tool | Description |
 |------|-------------|
+| `analyze_repository` | Analyze a GitHub repo by URL — fetches key files and returns an overall quality score (1-10) with detailed report |
 | `analyze_code_quality` | Scores complexity, readability, maintainability, and naming (1-10) |
 | `detect_vulnerabilities` | Scans for OWASP Top 10 vulnerabilities with severity levels and fixes |
 | `suggest_improvements` | Concrete refactoring suggestions with before/after code snippets |
@@ -48,6 +49,7 @@ An AI-powered code review assistant built with the **Model Context Protocol (MCP
 
 - Docker (or Podman)
 - OpenAI API key
+- GitHub personal access token (optional — for higher API rate limits on repository analysis)
 
 ### Setup
 
@@ -58,6 +60,7 @@ git clone <repo-url> && cd mcp-server
 # 2. Configure environment
 cp .env.example .env
 # Edit .env and set your OPENAI_API_KEY
+# Optionally set GITHUB_TOKEN for repository analysis (5,000 req/hr vs 60 req/hr)
 
 # 3. Start everything
 ./start.sh
@@ -85,7 +88,21 @@ cp .env.example .env
 
 ---
 
-### Example 1: PR Review (SQL Injection Vulnerability)
+### Example 1: GitHub Repository Analysis
+
+**Prompt:**
+
+```
+Analyze this repository: https://github.com/expressjs/express
+```
+
+**What you'll get:** A full repository quality report including an overall score (1-10), category scores (code quality, architecture, security, documentation, testing, dependency management), an executive summary, project structure assessment, key strengths and weaknesses referencing actual files, security observations, and top 5 prioritized recommendations.
+
+The tool automatically fetches the repository metadata, file tree, and the most important source files (entry points, configs, README, core modules) via the GitHub API — no manual copy-paste needed.
+
+---
+
+### Example 2: PR Review (SQL Injection Vulnerability)
 
 **Prompt:**
 
@@ -105,7 +122,7 @@ def login(username, password):
 
 ---
 
-### Example 2: Code Quality Analysis (Node.js API)
+### Example 3: Code Quality Analysis (Node.js API)
 
 **Prompt:**
 
@@ -143,7 +160,7 @@ const getUsers = async (req, res) => {
 
 ---
 
-### Example 3: Security Vulnerability Scan (React + API)
+### Example 4: Security Vulnerability Scan (React + API)
 
 **Prompt:**
 
@@ -186,7 +203,7 @@ function UserProfile({ userId }) {
 
 ---
 
-### Example 4: Test Generation (TypeScript Utility)
+### Example 5: Test Generation (TypeScript Utility)
 
 **Prompt:**
 
@@ -225,7 +242,7 @@ function calculateTotal(
 
 ---
 
-### Example 5: Code Explanation (Beginner Level)
+### Example 6: Code Explanation (Beginner Level)
 
 **Prompt:**
 
@@ -245,7 +262,7 @@ const debounce = (fn, ms) => {
 
 ---
 
-### Example 6: Review History
+### Example 7: Review History
 
 After running a few analyses, try:
 
@@ -263,6 +280,7 @@ Show me my past code reviews
 
 After any example, try chaining tools with follow-ups:
 
+- "Analyze this repo: https://github.com/user/project"
 - "Now suggest improvements focused on performance"
 - "Generate tests for the fixed version"
 - "Explain the security issues to a beginner"
@@ -307,6 +325,7 @@ mcp-server/
         ├── types.ts            # TypeScript interfaces
         ├── tools/
         │   ├── index.ts        # Tool registry
+        │   ├── analyze-repository.ts  # GitHub repo analysis
         │   ├── analyze-code-quality.ts
         │   ├── detect-vulnerabilities.ts
         │   ├── suggest-improvements.ts
@@ -316,6 +335,7 @@ mcp-server/
         │   └── list-reviews.ts # Browse past review history
         └── services/
             ├── openai.ts       # OpenAI API client + specialized prompts
+            ├── github.ts       # GitHub API client + file selection
             └── database.ts     # PostgreSQL client + review CRUD
 ```
 
@@ -327,9 +347,28 @@ mcp-server/
 | `OPENAI_MODEL` | `gpt-4o` | OpenAI model for code analysis |
 | `OPENAI_MAX_TOKENS` | `4096` | Maximum tokens per response |
 | `OPENAI_TEMPERATURE` | `0.3` | Response creativity (0-2) |
+| `GITHUB_TOKEN` | — | GitHub personal access token (optional — enables 5,000 req/hr vs 60 req/hr for repo analysis) |
 | `MCP_SERVER_PORT` | `8080` | MCP server port |
 | `DATABASE_URL` | (auto in Docker) | PostgreSQL connection string |
 | `WEBUI_PORT` | `3000` | Open WebUI port |
+
+## GitHub Repository Analysis
+
+The `analyze_repository` tool lets you analyze any public GitHub repository by simply pasting its URL. The tool:
+
+1. **Fetches repository metadata** — stars, primary language, description, open issues
+2. **Maps the full file tree** — understands project structure at a glance
+3. **Smart-selects ~15 key files** — prioritizes entry points (`index.ts`, `main.py`), manifests (`package.json`, `Cargo.toml`), README, and core source files using a scoring algorithm
+4. **Sends everything to OpenAI** — with a specialized prompt for repository-level assessment
+5. **Returns a structured report** — overall score (1-10), category scores, strengths, weaknesses, and actionable recommendations
+
+### Rate Limits
+
+Without a `GITHUB_TOKEN`, the GitHub API allows 60 requests per hour (enough for ~3-4 repo analyses). With a token, you get 5,000 requests per hour. To set it up:
+
+1. Create a token at https://github.com/settings/tokens (no special scopes needed for public repos)
+2. Add `GITHUB_TOKEN=ghp_your_token_here` to your `.env` file
+3. Restart with `./stop.sh && ./start.sh`
 
 ## Future: CodeVision Integration
 
